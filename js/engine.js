@@ -242,21 +242,36 @@
     return picks;
   }
 
-  function randomCategories(count, rounds, rand) {
-    return shuffled(count, rand || Math.random).slice(0, rounds || ROUNDS_PER_DAY);
+  // Infinite mode: draw any category that hasn't come up recently.
+  const INFINITE_MEMORY = 12;
+  function drawCategory(count, recent, rand) {
+    rand = rand || Math.random;
+    const avoid = new Set((recent || []).slice(-Math.min(INFINITE_MEMORY, count - 1)));
+    const pool = [];
+    for (let i = 0; i < count; i++) if (!avoid.has(i)) pool.push(i);
+    return pool[Math.floor(rand() * pool.length)];
   }
 
   /* ---------------------------------------------------------------- share */
 
+  // Rank an infinite run as if it were a 7-category day at the same average.
+  function rankForRun(total, count) {
+    return rankFor(count ? (total / count) * ROUNDS_PER_DAY : 0);
+  }
+
   function shareText(opts) {
-    const { label, total, rounds, url } = opts;
-    const emojis = rounds.map((r) => roundEmoji(r.distance)).join('');
+    const { label, total, rounds, url, infinite } = opts;
+    const icons = rounds.map((r) => roundEmoji(r.distance));
+    const rows = [];
+    for (let i = 0; i < icons.length; i += 10) rows.push(icons.slice(i, i + 10).join(''));
     const best = rounds.reduce((m, r) => Math.max(m, r.distance), 0);
-    const lines = [
-      `${label} 🌊 ${formatKm(total, 1)}`,
-      emojis,
-      `Deepest gap: ${formatKm(best, 2)} · ${rankFor(total)}`,
-    ];
+    const lines = [`${label} 🌊 ${formatKm(total, 1)}`].concat(rows);
+    if (infinite) {
+      const avg = rounds.length ? total / rounds.length : 0;
+      lines.push(`${rounds.length} categories · avg ${formatKm(avg, 2)} · ${rankForRun(total, rounds.length)}`);
+    } else {
+      lines.push(`Deepest gap: ${formatKm(best, 2)} · ${rankFor(total)}`);
+    }
     if (url) lines.push(url);
     return lines.join('\n');
   }
@@ -265,6 +280,6 @@
     ZONES, MAX_DEPTH, ROUNDS_PER_DAY, SECONDS_PER_ROUND, EPOCH, RANKS,
     normalize, fold, editDistance, compileCategory, matchAnswer, scoreRound,
     zoneOf, formatMeters, formatKm, roundEmoji, rankFor,
-    dayIndexFor, dayNumber, categoriesForDay, randomCategories, mulberry32, shareText,
+    dayIndexFor, dayNumber, categoriesForDay, drawCategory, mulberry32, shareText, rankForRun,
   };
 });

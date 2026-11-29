@@ -42,8 +42,30 @@
     };
   }
 
-  function newFreeGame() {
-    return { mode: 'free', day: null, cats: E.randomCategories(CATS.length), rounds: [] };
+  // Infinite run: categories are drawn one at a time, forever, until you surface.
+  function newInfiniteGame(fresh) {
+    const saved = db.infinite;
+    if (!fresh && saved && Array.isArray(saved.cats) && Array.isArray(saved.rounds) &&
+        saved.cats.every((c) => c < CATS.length)) {
+      return { mode: 'infinite', day: null, cats: saved.cats.slice(), rounds: saved.rounds.slice() };
+    }
+    db.infinite = null;
+    return { mode: 'infinite', day: null, cats: [], rounds: [] };
+  }
+
+  function ensureCategory(g) {
+    if (g.mode === 'infinite' && g.cats.length <= g.rounds.length) {
+      g.cats.push(E.drawCategory(CATS.length, g.cats));
+      persist(g);
+    }
+  }
+
+  const isDaily = (g) => g && g.mode === 'daily';
+  const isFinished = (g) => isDaily(g) && g.rounds.length >= g.cats.length;
+  // Where the round clock is saved, so reloading doesn't reset it.
+  function clockRecord(g) {
+    if (isDaily(g)) return db.days[g.day] || (db.days[g.day] = { rounds: [], total: 0, done: false });
+    return db.infinite || (db.infinite = { cats: g.cats, rounds: g.rounds, total: 0 });
   }
 
   function evaluate(g) {
@@ -58,8 +80,12 @@
   }, 0);
 
   function persist(g) {
-    if (g.mode !== 'daily') return;
     const results = evaluate(g);
+    if (g.mode === 'infinite') {
+      db.infinite = { started: db.infinite && db.infinite.started, cats: g.cats, rounds: g.rounds, total: totalOf(results) };
+      saveDb();
+      return;
+    }
     db.days[g.day] = {
       started: db.days[g.day] && db.days[g.day].started,
       rounds: g.rounds,
@@ -210,20 +236,21 @@
 
   // Seven capsules: each round's shallow → deep span.
   function profileChart(results) {
-    const W = 340, top = 12, H = 190, left = 8, colW = (W - left * 2) / results.length;
+    const W = Math.max(340, results.length * 22), top = 12, H = 190, left = 8, colW = (W - left * 2) / results.length;
+    const stroke = Math.min(12, colW * 0.45), showLabels = colW >= 30;
     const y = (d) => yOf(d, top, H);
     const cols = results.map((r, i) => {
       const cx = left + colW * (i + 0.5);
-      const label = `<text class="tick" x="${cx}" y="${top + H + 16}" text-anchor="middle">${r.distance ? (r.distance / 1000).toFixed(1) : '0'}</text>`;
+      const label = showLabels ? `<text class="tick" x="${cx}" y="${top + H + 16}" text-anchor="middle">${r.distance ? (r.distance / 1000).toFixed(1) : '0'}</text>` : '';
       if (r.reason !== 'ok') {
         return `<text x="${cx}" y="${top + 18}" text-anchor="middle" font-size="16">⚓</text>${label}`;
       }
       const a = r.shallow.match.entry.depth, b = r.deep.match.entry.depth;
       const y1 = y(Math.min(a, b)), y2 = y(Math.max(a, b));
-      return `<line x1="${cx}" x2="${cx}" y1="${y1}" y2="${y2}" stroke="url(#cap)" stroke-width="12" stroke-linecap="round" />
-        <circle cx="${cx}" cy="${y(a)}" r="4.5" fill="var(--sun)" /><circle cx="${cx}" cy="${y(b)}" r="4.5" fill="var(--deep)" />${label}`;
+      return `<line x1="${cx}" x2="${cx}" y1="${y1}" y2="${y2}" stroke="url(#cap)" stroke-width="${stroke}" stroke-linecap="round" />
+        <circle cx="${cx}" cy="${y(a)}" r="${stroke * 0.38}" fill="var(--sun)" /><circle cx="${cx}" cy="${y(b)}" r="${stroke * 0.38}" fill="var(--deep)" />${label}`;
     }).join('');
-    return `<svg viewBox="0 0 ${W} ${top + H + 24}" role="img" aria-label="Dive profile for each round">
+    return `<svg viewBox="0 0 ${W} ${top + H + 24}" ${W > 340 ? `style="width:${W}px"` : ''} role="img" aria-label="Dive profile for each round">
       <defs><linearGradient id="cap" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${top}" y2="${top + H}"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#5ef2e6"/><stop offset="1" stop-color="#c38bff"/></linearGradient></defs>
       ${zoneBands(0, top, H, W)}
       ${cols}
@@ -236,7 +263,7 @@
 
   function headerLabel() {
     const label = $('#dayLabel');
-    if (game && game.mode === 'free') label.textContent = 'Free dive';
+    if (game && game.mode === 'infinite') label.textContent = 'Infinite dive ∞';
     else label.textContent = `Dive #${E.dayNumber(todayIndex)} · ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   }
 
@@ -262,17 +289,27 @@
           <div class="big">${E.formatKm(saved.total, 1)}</div>
           <p>${E.rankFor(saved.total)}</p>
           <div class="btn-row">
-            <button class="btn" data-act="results">See today's results</button>
-            <button class="btn ghost" data-act="free">Free dive (unranked)</button>
+            <button class="btn ghost" data-act="results">See today's results</button>
           </div>
         </div>`;
     } else {
       cta = `<div class="today-meta"><span>Dive #${E.dayNumber(todayIndex)}</span><span class="pill">${daily.cats.length} categories</span></div>
         <div class="btn-row">
           <button class="btn" data-act="daily">${progress ? `Resume dive · ${progress}/${daily.cats.length}` : "Start today's dive"} ↓</button>
-          <button class="btn ghost" data-act="free">Free dive (unranked)</button>
         </div>`;
     }
+
+    const run = db.infinite && db.infinite.rounds && db.infinite.rounds.length ? db.infinite : null;
+    const ib = db.infiniteBest;
+    const infiniteCard = `
+      <div class="mode-head"><span class="mode-title">∞ Infinite dive</span>${ib ? `<span class="pill">Best ${E.formatKm(ib.total, 1)}</span>` : ''}</div>
+      <p class="mode-desc">Endless categories, one after another. Keep diving as long as you like, then surface to bank your run.</p>
+      <div class="btn-row">
+        ${run
+          ? `<button class="btn ${done ? '' : 'ghost'}" data-act="infinite">Resume run · ${run.rounds.length} deep · ${E.formatKm(run.total, 1)}</button>
+             <button class="btn ghost small" data-act="new-infinite">Start a fresh run</button>`
+          : `<button class="btn ${done ? '' : 'ghost'}" data-act="infinite">Start an infinite dive ∞</button>`}
+      </div>`;
 
     screen.innerHTML = `
       <section class="hero enter">
@@ -284,10 +321,15 @@
         <ul class="steps">
           <li><span class="ico">☀️</span><span><strong>The shallows</strong>The answer everyone gives. Shallower is better.</span></li>
           <li><span class="ico">🦑</span><span><strong>The deep</strong>The answer nobody gives. Deeper is better.</span></li>
-          <li><span class="ico">📏</span><span><strong>The gap is your score</strong>Up to ~11 km per category, ${daily.cats.length} categories a day.</span></li>
+          <li><span class="ico">📏</span><span><strong>The gap is your score</strong>Up to ~11 km per category.</span></li>
         </ul>
       </section>
-      <section class="card enter" style="animation-delay:.16s">${cta}</section>`;
+      <section class="card enter" style="animation-delay:.16s">
+        <div class="mode-head"><span class="mode-title">📅 Daily dive</span></div>
+        <p class="mode-desc">${daily.cats.length} categories, the same for everyone. One go per day.</p>
+        ${cta}
+      </section>
+      <section class="card enter" style="animation-delay:.24s">${infiniteCard}</section>`;
   }
 
   function startDaily() {
@@ -296,25 +338,60 @@
     renderRound();
   }
 
-  function startFree() {
-    game = newFreeGame();
+  function startInfinite(fresh) {
+    if (fresh && db.infinite && db.infinite.rounds && db.infinite.rounds.length &&
+        !confirm('Abandon your current run? It won’t count toward your best.')) return;
+    game = newInfiniteGame(fresh);
     renderRound();
+  }
+
+  function surface() {
+    if (!game || game.mode !== 'infinite' || !game.rounds.length) return renderHome();
+    const results = evaluate(game);
+    const total = totalOf(results), n = results.length;
+    const best = db.infiniteBest || { total: 0, rounds: 0, avg: 0, runs: 0 };
+    best.runs = (best.runs || 0) + 1;
+    best.total = Math.max(best.total || 0, total);
+    best.rounds = Math.max(best.rounds || 0, n);
+    if (n >= 5) best.avg = Math.max(best.avg || 0, total / n);
+    db.infiniteBest = best;
+    db.infinite = null;
+    saveDb();
+    game.surfaced = true;
+    renderResults();
   }
 
   function pips() {
     const results = evaluate(game);
+    const done = (r) => `<span class="pip done" title="${E.formatKm(r.distance)}">${E.roundEmoji(r.distance)}</span>`;
+    if (game.mode === 'infinite') {
+      const total = totalOf(results), n = results.length;
+      const recent = results.slice(-4).map(done).join('');
+      const current = game.rounds.length < game.cats.length ? `<span class="pip now">${n + 1}</span>` : '';
+      return `<div class="run-hud" aria-label="Run so far">
+          <div><small>Total</small><b>${E.formatKm(total, 1)}</b></div>
+          <div class="pips">${n > 4 ? '<span class="pip more">…</span>' : ''}${recent}${current}</div>
+          <div><small>Average</small><b>${n ? E.formatKm(total / n, 1) : '—'}</b></div>
+        </div>`;
+    }
     return `<div class="pips" aria-label="Progress">${game.cats.map((_, i) => {
-      if (i < results.length) return `<span class="pip done" title="${E.formatKm(results[i].distance)}">${E.roundEmoji(results[i].distance)}</span>`;
+      if (i < results.length) return done(results[i]);
       return `<span class="pip ${i === game.rounds.length ? 'now' : ''}">${i + 1}</span>`;
     }).join('')}</div>`;
+  }
+
+  function depthFor(roundsDone) {
+    if (game.mode === 'infinite') return Math.min(0.88, 0.06 + roundsDone * 0.045);
+    return 0.06 + (roundsDone / game.cats.length) * 0.72;
   }
 
   function renderRound() {
     stopTimers();
     headerLabel();
+    ensureCategory(game);
     const i = game.rounds.length;
     const cat = CATS[game.cats[i]];
-    setDepth(0.06 + (i / game.cats.length) * 0.72);
+    setDepth(depthFor(i));
     const secs = E.SECONDS_PER_ROUND;
     const C = 2 * Math.PI * 22;
 
@@ -322,7 +399,7 @@
       ${pips()}
       <section class="card enter" id="roundCard">
         <div class="round-head">
-          <span class="kicker">Category ${i + 1} of ${game.cats.length}</span>
+          <span class="kicker">${isDaily(game) ? `Category ${i + 1} of ${game.cats.length}` : `Category ${i + 1} · no end in sight`}</span>
           <div class="timer" id="timer" role="timer" aria-label="Seconds left">
             <svg viewBox="0 0 52 52" width="52" height="52"><circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="4"/>
             <circle class="bar" cx="26" cy="26" r="22" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg>
@@ -359,24 +436,22 @@
       submitRound(inA.value, inB.value);
     });
 
-    // countdown — for the daily dive the clock keeps running across reloads
+    // countdown — the clock keeps running across reloads and trips home
     let end = Date.now() + secs * 1000;
-    if (game.mode === 'daily') {
-      const rec = db.days[game.day] || (db.days[game.day] = { rounds: [], total: 0, done: false });
-      if (rec.started && rec.started.i === i && rec.started.at <= Date.now()) end = rec.started.at + secs * 1000;
-      else { rec.started = { i, at: Date.now() }; saveDb(); }
-    }
+    const rec = clockRecord(game);
+    if (rec.started && rec.started.i === i && rec.started.at <= Date.now()) end = rec.started.at + secs * 1000;
+    else { rec.started = { i, at: Date.now() }; saveDb(); }
     const ring = $('#timer .bar'), num = $('#timer span'), box = $('#timer');
-    timer = {
-      id: setInterval(() => {
-        const left = Math.max(0, end - Date.now());
-        const s = Math.ceil(left / 1000);
-        num.textContent = s;
-        ring.style.strokeDashoffset = String(C * (1 - left / (secs * 1000)));
-        box.classList.toggle('low', s <= 10);
-        if (left <= 0) submitRound(inA.value, inB.value, true);
-      }, 100),
+    const tick = () => {
+      const left = Math.max(0, end - Date.now());
+      const s = Math.ceil(left / 1000);
+      num.textContent = s;
+      ring.style.strokeDashoffset = String(C * (1 - left / (secs * 1000)));
+      box.classList.toggle('low', s <= 10);
+      if (left <= 0) submitRound(inA.value, inB.value, true);
     };
+    timer = { id: setInterval(tick, 100) };
+    tick();
   }
 
   function submitRound(a, b, timedOut) {
@@ -433,8 +508,12 @@
     const results = evaluate(game);
     const res = results[results.length - 1];
     const cat = res.cat;
-    const isLast = game.rounds.length >= game.cats.length;
-    setDepth(0.06 + (game.rounds.length / game.cats.length) * 0.72);
+    const isLast = isFinished(game);
+    setDepth(depthFor(game.rounds.length));
+    const buttons = game.mode === 'infinite'
+      ? `<div class="btn-row"><button class="btn" data-act="next" id="nextBtn">Keep diving ↓</button>
+           <button class="btn ghost" data-act="surface">Surface &amp; bank this run</button></div>`
+      : `<button class="btn" data-act="${isLast ? 'results' : 'next'}" id="nextBtn">${isLast ? 'Surface & see results' : 'Next category ↓'}</button>`;
 
     screen.innerHTML = `
       ${pips()}
@@ -447,7 +526,7 @@
         </div>
         <div class="answers">${answerRow('shallow', res)}${answerRow('deep', res)}</div>
         ${lurkers(cat, res)}
-        <button class="btn" data-act="${isLast ? 'results' : 'next'}" id="nextBtn">${isLast ? 'Surface & see results' : 'Next category ↓'}</button>
+        ${buttons}
       </section>`;
 
     // drop the markers
@@ -472,7 +551,7 @@
   }
 
   function shareLabel() {
-    return game.mode === 'daily' ? `Trench #${E.dayNumber(game.day)}` : 'Trench (free dive)';
+    return game.mode === 'daily' ? `Trench #${E.dayNumber(game.day)}` : 'Trench ∞';
   }
 
   function renderResults() {
@@ -482,7 +561,14 @@
     setDepth(0.95);
     const results = evaluate(game);
     const total = totalOf(results);
-    const best = bestPossible(game);
+    const daily = isDaily(game);
+    const n = results.length;
+    const ib = db.infiniteBest || {};
+    const subline = daily
+      ? `The widest gap possible today was ${E.formatKm(bestPossible(game), 1)}`
+      : `${n} ${n === 1 ? 'category' : 'categories'} · average gap ${E.formatKm(n ? total / n : 0, 2)}` +
+        (total >= ib.total && ib.runs > 1 ? '<br><b class="pb">New deepest run!</b>' : '') +
+        (ib.total ? `<br>Deepest run: ${E.formatKm(ib.total, 1)} · Longest: ${ib.rounds} categories` : '');
 
     const recap = results.map((r) => {
       const a = r.shallow.match ? esc(r.shallow.match.entry.name) : `<span class="x">${esc(r.shallow.input || '—')}</span>`;
@@ -495,16 +581,16 @@
     screen.innerHTML = `
       <section class="card enter">
         <div class="result-hero">
-          <span class="kicker">${game.mode === 'daily' ? `Dive #${E.dayNumber(game.day)} complete` : 'Free dive complete'}</span>
+          <span class="kicker">${daily ? `Dive #${E.dayNumber(game.day)} complete` : 'Infinite dive · surfaced'}</span>
           <div class="total" id="totalNum">0.0<small>km</small></div>
-          <div class="rank">${E.rankFor(total)}</div>
-          <div class="best">${game.mode === 'daily' ? 'The widest gap possible today was' : 'The widest gap possible on this dive was'} ${E.formatKm(best, 1)}</div>
+          <div class="rank">${daily ? E.rankFor(total) : E.rankForRun(total, n)}</div>
+          <div class="best">${subline}</div>
         </div>
         <div class="emoji-row" aria-hidden="true">${results.map((r) => E.roundEmoji(r.distance)).join('')}</div>
-        <div class="chart-wrap">${profileChart(results)}</div>
+        <div class="chart-wrap chart-scroll">${profileChart(results)}</div>
         <div class="btn-row">
           <button class="btn" data-act="share">Share results</button>
-          ${game.mode === 'daily' ? '<button class="btn ghost" data-act="free">Free dive (unranked)</button>' : '<button class="btn ghost" data-act="free">Another free dive</button><button class="btn ghost" data-act="home">Back to the surface</button>'}
+          ${daily ? '<button class="btn ghost" data-act="infinite">Infinite dive ∞</button>' : '<button class="btn ghost" data-act="new-infinite">Dive again ∞</button><button class="btn ghost" data-act="home">Back to the surface</button>'}
         </div>
       </section>
       <section class="card enter" style="animation-delay:.1s">
@@ -536,7 +622,7 @@
   async function share() {
     const results = evaluate(game);
     const url = /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
-    const text = E.shareText({ label: shareLabel(), total: totalOf(results), rounds: results, url });
+    const text = E.shareText({ label: shareLabel(), total: totalOf(results), rounds: results, url, infinite: game.mode === 'infinite' });
     if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
       try { await navigator.share({ text }); return; } catch (e) { /* fall through to copy */ }
     }
@@ -579,6 +665,7 @@
 
   function renderStats() {
     const s = computeStats();
+    const ib = db.infiniteBest || {};
     const bars = [];
     const maxVal = 77000;
     for (let d = todayIndex - 6; d <= todayIndex; d++) {
@@ -594,7 +681,14 @@
         <div class="stat"><b>${(s.best / 1000).toFixed(1)}</b><span>Deepest total (km)</span></div>
         <div class="stat"><b>${(s.avg / 1000).toFixed(1)}</b><span>Average total (km)</span></div>
       </div>
-      <div class="history"><h3>Last 7 dives</h3><div class="history-bars">${bars.join('')}</div></div>
+      <div class="history"><h3>Last 7 daily dives</h3><div class="history-bars">${bars.join('')}</div></div>
+      <h3>Infinite dives</h3>
+      <div class="stat-grid">
+        <div class="stat"><b>${ib.runs || 0}</b><span>Runs banked</span></div>
+        <div class="stat"><b>${ib.rounds || 0}</b><span>Longest run (categories)</span></div>
+        <div class="stat"><b>${((ib.total || 0) / 1000).toFixed(1)}</b><span>Deepest run (km)</span></div>
+        <div class="stat"><b>${((ib.avg || 0) / 1000).toFixed(2)}</b><span>Best average (km, 5+ categories)</span></div>
+      </div>
       <p class="fine">Your logbook lives in this browser only.</p>`;
   }
 
@@ -617,7 +711,9 @@
     if (!btn) return;
     const act = btn.dataset.act;
     if (act === 'daily') startDaily();
-    else if (act === 'free') startFree();
+    else if (act === 'infinite') startInfinite(false);
+    else if (act === 'new-infinite') startInfinite(true);
+    else if (act === 'surface') surface();
     else if (act === 'next') renderRound();
     else if (act === 'results') { if (!game) game = newDailyGame(todayIndex); renderResults(); }
     else if (act === 'share') share();
@@ -627,8 +723,7 @@
   $('#helpBtn').addEventListener('click', () => openDialog('#helpDialog'));
   $('#statsBtn').addEventListener('click', () => { renderStats(); openDialog('#statsDialog'); });
   $('#homeBtn').addEventListener('click', () => {
-    if (timer && !confirm('Leave this dive? The current category will be skipped.')) return;
-    if (timer && game) submitRound('', '');
+    if (timer && !confirm('Head back to the surface? The clock on this category keeps running while you’re away.')) return;
     renderHome();
   });
   document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));

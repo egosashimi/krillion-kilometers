@@ -124,3 +124,26 @@ test('share text', () => {
   assert.match(txt, /⚓🫧🔱/);
   assert.match(txt, /9\.00 km/);
 });
+
+test('infinite mode never repeats a recent category', () => {
+  const n = CATS.length;
+  const seq = [];
+  const rand = E.mulberry32(42);
+  for (let i = 0; i < 500; i++) seq.push(E.drawCategory(n, seq, rand));
+  for (let i = 0; i < seq.length; i++) {
+    assert.ok(seq[i] >= 0 && seq[i] < n);
+    for (let j = Math.max(0, i - 12); j < i; j++) assert.notEqual(seq[i], seq[j], `repeat at ${i}`);
+  }
+  assert.equal(new Set(seq).size, n, 'every category eventually appears');
+  assert.equal(E.drawCategory(2, [0, 1, 0, 1], rand) >= 0, true); // tiny pools still work
+});
+
+test('infinite share text wraps emojis and reports the average', () => {
+  const rounds = Array.from({ length: 23 }, () => ({ distance: 3000 }));
+  const txt = E.shareText({ label: 'Trench ∞', total: 69000, rounds, infinite: true });
+  const lines = txt.split('\n');
+  assert.equal(lines[0], 'Trench ∞ 🌊 69.0 km');
+  assert.equal(lines.length, 5); // header, 10 + 10 + 3 emojis, summary
+  assert.match(lines[4], /^23 categories · avg 3\.00 km · /);
+  assert.equal(E.rankForRun(69000, 23), E.rankFor(21000));
+});

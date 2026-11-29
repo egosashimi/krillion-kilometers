@@ -2,7 +2,12 @@
 
 A daily word game about the distance between the obvious and the obscure.
 
-Every day there are **seven categories**, the same for everyone. For each one you give **two answers**:
+There are two modes:
+
+- 📅 **Daily dive**: seven categories a day, the same for everyone. One attempt per day, with streaks and a shareable result.
+- ∞ **Infinite dive**: an endless stream of categories. Keep going as long as you like, then **surface** to bank the run. Your deepest run, longest run and best average are tracked. A run is saved as you go, so you can close the tab and resume later.
+
+For each category you give **two answers**:
 
 - ☀️ **The shallows**: the answer everybody says (e.g. *apple* for "Name a fruit")
 - 🦑 **The deep**: the answer nobody says (e.g. *jabuticaba*)
@@ -28,7 +33,7 @@ To host it, point GitHub Pages (or any static host) at the repo root.
 npm test
 ```
 
-The tests check the answer charts (no spelling maps to two answers, every zone is populated, depths are ordered), answer matching (aliases, accents, plurals, typos), scoring, daily puzzle selection and share text.
+The tests check the answer charts (no spelling maps to two answers, every zone is populated, depths are ordered), answer matching (aliases, accents, plurals, typos), scoring, daily puzzle selection, infinite-mode draws and share text.
 
 ## How it works
 
@@ -62,7 +67,11 @@ The rankings are hand-estimated, not crowd-sourced. A natural next step is a sma
 
 ### Daily selection
 
-Dive #1 was 29 Nov 2026. Each day takes the next seven categories from a seeded shuffle of all categories. Every category is used once before any repeats, and the order is reshuffled each cycle. The day changes at local midnight. Progress, streaks and stats are stored in `localStorage`. The round timer keeps running across page reloads, so reloading doesn't buy extra time.
+Dive #1 was 29 Nov 2026. Each day takes the next seven categories from a seeded shuffle of all categories. Every category is used once before any repeats, and the order is reshuffled each cycle. The day changes at local midnight. Progress, streaks and stats are stored in `localStorage`. In both modes the round timer keeps running across reloads and trips back to the home screen, so neither buys extra time.
+
+### Infinite mode
+
+Categories are drawn at random, never repeating any of the last 12 (`drawCategory` in `engine.js`). A run is ranked as if it were a 7-category day at the same average gap, so long runs and daily dives share one rank ladder.
 
 ### Rules worth knowing
 
