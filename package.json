@@ -5,7 +5,8 @@
   "description": "A daily dive game: name one common and one obscure answer per category; score the depth between them.",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "start": "python3 -m http.server 8080"
+    "start": "python3 -m http.server 8080",
+    "build": "./scripts/build-site.sh"
   },
   "license": "MIT"
 }

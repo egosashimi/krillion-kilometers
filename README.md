@@ -25,7 +25,11 @@ npm start          # python3 -m http.server 8080
 
 Opening `index.html` directly from disk also works.
 
-To host it, point GitHub Pages (or any static host) at the repo root.
+## Deploying
+
+Every push to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`. The workflow runs the tests, builds the site with `scripts/build-site.sh` (which copies only `index.html`, `css/` and `js/` into `_site/`), and publishes it. A failing test blocks the deploy. You can also run it by hand from the Actions tab (**Deploy to GitHub Pages → Run workflow**).
+
+Pages must use **GitHub Actions** as its source (Settings → Pages → Build and deployment). To deploy elsewhere, run `npm run build` and upload `_site/` to any static host.
 
 ## Tests
 
