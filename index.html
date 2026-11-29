@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Trench — a daily dive</title>
+  <meta name="description" content="A daily word game. Name one obvious answer and one obscure one for each category. Your score is the depth between them.">
+  <meta name="theme-color" content="#062b4a">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔱</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="sea" aria-hidden="true">
+    <div class="sea-grad"></div>
+    <div class="rays"></div>
+    <canvas id="ocean"></canvas>
+  </div>
+
+  <div id="app">
+    <header class="top">
+      <button class="icon-btn" id="helpBtn" aria-label="How to play" title="How to play">?</button>
+      <button class="brand" id="homeBtn" aria-label="Trench home">
+        <span class="wordmark">TRENCH</span>
+        <span class="brand-sub" id="dayLabel"></span>
+      </button>
+      <button class="icon-btn" id="statsBtn" aria-label="Your stats" title="Your stats">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <main id="screen" aria-live="polite"></main>
+
+    <footer class="foot">
+      <span>New dive every day at midnight, your local time.</span>
+    </footer>
+  </div>
+
+  <dialog id="helpDialog" class="sheet" aria-labelledby="helpTitle">
+    <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+    <h2 id="helpTitle">How to dive</h2>
+    <ol class="rules">
+      <li><strong>Seven categories a day,</strong> the same for everyone.</li>
+      <li>For each one, give <strong>two answers</strong>: one from <span class="hl-sun">the shallows</span> (the one everybody says) and one from <span class="hl-deep">the deep</span> (the one nobody says). You have <span id="secsLabel">40</span> seconds.</li>
+      <li>Every answer sits at a depth. Common answers float near the surface; obscure ones sink toward the trench floor.</li>
+      <li><strong>Your score is the distance between your two answers</strong>, up to about 11&nbsp;km per category.</li>
+      <li>Both answers have to be on our charts, and they can't be the same thing. Small typos are forgiven.</li>
+    </ol>
+    <h3>The zones</h3>
+    <ul class="zone-legend" id="zoneLegend"></ul>
+    <p class="fine">Depths are our own estimate of how often people think of each answer. Charts are hand-made, so if a real answer gets rejected, it's our map that's wrong, not you.</p>
+  </dialog>
+
+  <dialog id="statsDialog" class="sheet" aria-labelledby="statsTitle">
+    <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+    <h2 id="statsTitle">Your logbook</h2>
+    <div id="statsBody"></div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/data-1.js"></script>
+  <script src="js/data-2.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

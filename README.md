@@ -1,1 +1,71 @@
-# krillion-kilometers
+# Trench 🔱
+
+A daily word game about the distance between the obvious and the obscure.
+
+Every day there are **seven categories**, the same for everyone. For each one you give **two answers**:
+
+- ☀️ **The shallows**: the answer everybody says (e.g. *apple* for "Name a fruit")
+- 🦑 **The deep**: the answer nobody says (e.g. *jabuticaba*)
+
+Every answer sits at a depth in a real-world ocean profile: the Sunlight, Twilight, Midnight, Abyssal and Hadal zones, from 0 m down to the 10,935 m floor of the Challenger Deep. Common answers float near the surface; obscure ones sink. **Your score is the distance between your two answers**, up to about 11 km per category and roughly 75 km per day.
+
+## Playing locally
+
+It's a static site with no build step and no dependencies.
+
+```sh
+npm start          # python3 -m http.server 8080
+# open http://localhost:8080
+```
+
+Opening `index.html` directly from disk also works.
+
+To host it, point GitHub Pages (or any static host) at the repo root.
+
+## Tests
+
+```sh
+npm test
+```
+
+The tests check the answer charts (no spelling maps to two answers, every zone is populated, depths are ordered), answer matching (aliases, accents, plurals, typos), scoring, daily puzzle selection and share text.
+
+## How it works
+
+| File | What it does |
+| --- | --- |
+| `js/engine.js` | Pure game logic: normalising and matching answers, depth calculation, scoring, daily selection, share text. Runs in the browser and in Node. |
+| `js/data-1.js`, `js/data-2.js` | The depth charts: 35 categories, about 5,600 answers. |
+| `js/app.js` | UI: screens, timer, reveal animation, results, stats, the animated ocean background. |
+| `css/style.css` | All styling. |
+
+### Depth charts
+
+Each category is five `;`-separated lists, one per ocean zone, from shallowest to deepest. Within a zone, answers are listed from most to least common, and `|` separates accepted spellings (the first one is shown):
+
+```js
+{
+  id: 'fruit', emoji: '🍉', prompt: 'Name a fruit',
+  zones: [
+    `Apple; Banana; Orange; ...`,         // Sunlight   0 – 200 m
+    `Cherry; Peach; Kiwi|Kiwifruit; ...`, // Twilight 200 – 1,000 m
+    `...`,                                // Midnight   1 – 4 km
+    `...`,                                // Abyssal    4 – 6 km
+    `Jabuticaba; Miracle fruit|Miracle berry; ...`, // Hadal 6 – 10.9 km
+  ],
+}
+```
+
+Each answer's depth comes from its position: answers are spaced evenly through their zone. To add a category, append an object to either data file and run `npm test`.
+
+The rankings are hand-estimated, not crowd-sourced. A natural next step is a small backend that logs real answers, so depths can come from how often players actually give them.
+
+### Daily selection
+
+Dive #1 was 29 Nov 2026. Each day takes the next seven categories from a seeded shuffle of all categories. Every category is used once before any repeats, and the order is reshuffled each cycle. The day changes at local midnight. Progress, streaks and stats are stored in `localStorage`. The round timer keeps running across page reloads, so reloading doesn't buy extra time.
+
+### Rules worth knowing
+
+- Both answers must be on the chart and must be different things; otherwise the category scores 0.
+- Matching ignores case, accents, punctuation and a leading "the", and accepts plurals and small typos: 1 edit for words of 5 to 8 letters, 2 edits for 9 or more.
+- Distance is absolute. If your "deep" answer turns out shallower than your "shallow" one, you still get the gap.
